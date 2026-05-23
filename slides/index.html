@@ -1,0 +1,2018 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stroke Prediction Battle Report</title>
+  <style>
+    :root {
+      --bg: #08090b;
+      --panel: rgba(18, 18, 22, 0.78);
+      --panel-2: rgba(26, 26, 31, 0.82);
+      --text: #f3efe7;
+      --muted: #b8b0a2;
+      --line: rgba(255, 255, 255, 0.1);
+      --accent: #c72f39;
+      --accent-2: #d8b86b;
+      --accent-3: #3fb4a2;
+      --danger: #ff5f6d;
+      --shadow: rgba(0, 0, 0, 0.45);
+      --mx: 0px;
+      --my: 0px;
+      --scale: 1;
+      --slide-index: 0;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at top, #1a1012 0%, #0b0c10 30%, #060709 100%);
+      color: var(--text);
+      font-family: Inter, "Noto Sans KR", "Segoe UI", system-ui, sans-serif;
+      letter-spacing: 0;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    body::before {
+      background:
+        linear-gradient(115deg, transparent 0 47%, rgba(255, 255, 255, 0.015) 47% 48%, transparent 48% 100%),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 54px 54px, 54px 54px;
+      opacity: 0.16;
+      mix-blend-mode: screen;
+    }
+
+    body::after {
+      background:
+        radial-gradient(circle at 50% 50%, transparent 0 55%, rgba(0, 0, 0, 0.56) 92%),
+        repeating-linear-gradient(180deg, rgba(255,255,255,0.02) 0 2px, transparent 2px 5px);
+      opacity: 0.4;
+    }
+
+    #app {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      perspective: 1800px;
+      z-index: 1;
+    }
+
+    #stage {
+      width: 1600px;
+      height: 900px;
+      position: relative;
+      overflow: hidden;
+      border-radius: 8px;
+      transform: scale(var(--scale));
+      transform-origin: center center;
+      background:
+        radial-gradient(circle at 52% 18%, rgba(176, 43, 57, 0.25), transparent 30%),
+        radial-gradient(circle at 14% 18%, rgba(216, 184, 107, 0.14), transparent 22%),
+        radial-gradient(circle at 86% 14%, rgba(63, 180, 162, 0.08), transparent 18%),
+        linear-gradient(180deg, #13131a 0%, #090a0f 58%, #050609 100%);
+      box-shadow:
+        0 30px 80px var(--shadow),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+        inset 0 0 120px rgba(255, 0, 44, 0.07);
+    }
+
+    #glow {
+      position: absolute;
+      inset: -8%;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at calc(50% + var(--mx)) calc(40% + var(--my)), rgba(199, 47, 57, 0.16), transparent 24%),
+        radial-gradient(circle at 80% 20%, rgba(216, 184, 107, 0.09), transparent 28%),
+        radial-gradient(circle at 20% 80%, rgba(63, 180, 162, 0.07), transparent 26%);
+      filter: blur(6px);
+      opacity: 0.92;
+    }
+
+    #walls,
+    #haze,
+    #debris {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .wall-ring {
+      position: absolute;
+      border-radius: 50%;
+      border-style: solid;
+      border-color: rgba(255,255,255,0.035);
+      box-shadow:
+        inset 0 0 34px rgba(0,0,0,0.45),
+        0 0 40px rgba(0,0,0,0.18);
+      mix-blend-mode: screen;
+      opacity: 0.9;
+    }
+
+    .wall-ring::after {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: inherit;
+      border: 1px solid rgba(199,47,57,0.09);
+    }
+
+    .wall-ring.outer {
+      width: 1480px;
+      height: 1480px;
+      left: -410px;
+      top: 118px;
+      border-width: 20px;
+    }
+
+    .wall-ring.mid {
+      width: 1180px;
+      height: 1180px;
+      left: -240px;
+      top: 268px;
+      border-width: 18px;
+      opacity: 0.72;
+    }
+
+    .wall-ring.inner {
+      width: 900px;
+      height: 900px;
+      left: -80px;
+      top: 420px;
+      border-width: 16px;
+      opacity: 0.46;
+    }
+
+    .wall {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 120px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0.01) 12%, rgba(0,0,0,0.28) 100%),
+        linear-gradient(90deg, rgba(255,255,255,0.08), rgba(0,0,0,0.2));
+      box-shadow: inset 0 0 30px rgba(0,0,0,0.45);
+      opacity: 0.78;
+      filter: saturate(0.8);
+    }
+
+    .wall::before,
+    .wall::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, transparent 0 8%, rgba(255,255,255,0.05) 8% 8.5%, transparent 8.5% 16%, rgba(255,255,255,0.04) 16% 16.5%, transparent 16.5% 100%);
+      opacity: 0.35;
+      mix-blend-mode: screen;
+    }
+
+    .wall.left { left: 76px; }
+    .wall.right { right: 76px; opacity: 0.65; transform: scaleX(-1); }
+
+    .tower {
+      position: absolute;
+      top: 80px;
+      width: 98px;
+      height: 420px;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.08), rgba(0,0,0,0.18)),
+        linear-gradient(90deg, rgba(199,47,57,0.08), rgba(0,0,0,0.3));
+      box-shadow: inset 0 0 22px rgba(0,0,0,0.45);
+      border-radius: 4px 4px 0 0;
+      opacity: 0.72;
+      clip-path: polygon(16% 0, 84% 0, 100% 7%, 100% 100%, 0 100%, 0 7%);
+    }
+
+    .tower.left { left: 194px; }
+    .tower.right { right: 194px; transform: scaleX(-1); }
+
+    .moon {
+      position: absolute;
+      width: 290px;
+      height: 290px;
+      border-radius: 50%;
+      right: 128px;
+      top: 42px;
+      background:
+        radial-gradient(circle at 32% 30%, rgba(255,255,255,0.34), transparent 18%),
+        radial-gradient(circle at center, rgba(208, 62, 74, 0.88), rgba(107, 16, 24, 0.92) 58%, rgba(40, 5, 10, 0.1) 66%, transparent 70%);
+      filter: blur(0.4px) drop-shadow(0 0 28px rgba(199,47,57,0.45));
+      opacity: 0.85;
+      animation: pulse 5.6s ease-in-out infinite;
+    }
+
+    .moon::after {
+      content: "";
+      position: absolute;
+      inset: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.14);
+      box-shadow: inset 0 0 18px rgba(255,255,255,0.08);
+    }
+
+    .emblem {
+      position: absolute;
+      left: 38px;
+      bottom: 34px;
+      width: 220px;
+      height: 150px;
+      opacity: 0.95;
+      transform: rotate(-2deg);
+      filter: drop-shadow(0 0 18px rgba(216,184,107,0.14));
+    }
+
+    .emblem::before,
+    .emblem::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+
+    .emblem::before {
+      left: 72px;
+      top: 12px;
+      width: 78px;
+      height: 120px;
+      border-radius: 42% 42% 30% 30%;
+      border: 1px solid rgba(216,184,107,0.35);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.12), rgba(0,0,0,0.2)),
+        radial-gradient(circle at 50% 22%, rgba(255,255,255,0.14), transparent 18%),
+        linear-gradient(180deg, rgba(199,47,57,0.2), rgba(0,0,0,0.18));
+      box-shadow: inset 0 0 20px rgba(255,255,255,0.05);
+      clip-path: polygon(50% 0, 65% 14%, 80% 32%, 90% 56%, 88% 80%, 50% 100%, 12% 80%, 10% 56%, 20% 32%, 35% 14%);
+    }
+
+    .emblem::after {
+      background:
+        linear-gradient(65deg, transparent 0 16%, rgba(216,184,107,0.82) 16% 18%, transparent 18% 34%, rgba(216,184,107,0.72) 34% 36%, transparent 36% 52%, rgba(216,184,107,0.62) 52% 54%, transparent 54% 100%),
+        linear-gradient(-65deg, transparent 0 16%, rgba(216,184,107,0.82) 16% 18%, transparent 18% 34%, rgba(216,184,107,0.72) 34% 36%, transparent 36% 52%, rgba(216,184,107,0.62) 52% 54%, transparent 54% 100%);
+      clip-path: polygon(0 52%, 16% 44%, 33% 38%, 49% 34%, 50% 44%, 38% 48%, 24% 55%, 10% 64%, 0 74%, 0 52%, 100% 52%, 100% 74%, 90% 64%, 76% 55%, 62% 48%, 50% 44%, 51% 34%, 67% 38%, 84% 44%, 100% 52%);
+      opacity: 0.9;
+      filter: drop-shadow(0 0 8px rgba(216,184,107,0.18));
+    }
+
+    .emblem-label {
+      position: absolute;
+      left: 54px;
+      bottom: 18px;
+      font-size: 12px;
+      letter-spacing: 0;
+      text-transform: uppercase;
+      color: rgba(216,184,107,0.9);
+    }
+
+    .wall-title {
+      position: absolute;
+      left: 268px;
+      bottom: 24px;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.48);
+    }
+
+    .wall-title strong {
+      color: var(--accent-2);
+    }
+
+    .scan {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.035) 50%, transparent 100%);
+      background-size: 100% 18px;
+      mix-blend-mode: screen;
+      opacity: 0.08;
+      animation: scan 7s linear infinite;
+      pointer-events: none;
+    }
+
+    .grain {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at center, rgba(255,255,255,0.08) 0.6px, transparent 0.8px);
+      background-size: 4px 4px;
+      opacity: 0.14;
+      mix-blend-mode: overlay;
+      animation: grain 4s steps(2) infinite;
+      pointer-events: none;
+    }
+
+    .flare {
+      position: absolute;
+      width: 520px;
+      height: 6px;
+      left: 270px;
+      top: 134px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), rgba(199,47,57,0.8), rgba(255,255,255,0.2), transparent);
+      filter: blur(1px);
+      opacity: 0.72;
+      transform: rotate(-16deg);
+      animation: flare 8s ease-in-out infinite;
+    }
+
+    #slides {
+      position: absolute;
+      inset: 0;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 54px 60px 68px 64px;
+      opacity: 0;
+      transform: translateX(120px) scale(0.985);
+      transition:
+        opacity 520ms ease,
+        transform 700ms cubic-bezier(0.2, 0.9, 0.15, 1);
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+      z-index: 3;
+    }
+
+    .slide.prev {
+      opacity: 0;
+      transform: translateX(-120px) scale(0.97);
+    }
+
+    .slide.next {
+      opacity: 0;
+      transform: translateX(120px) scale(0.97);
+    }
+
+    .slide .frame {
+      position: relative;
+      height: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.06), transparent 20%),
+        linear-gradient(90deg, rgba(216,184,107,0.06), transparent 14%),
+        var(--panel);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,0.04),
+        0 18px 36px rgba(0,0,0,0.28);
+      overflow: hidden;
+      backdrop-filter: blur(10px);
+    }
+
+    .frame::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(135deg, rgba(199,47,57,0.08), transparent 30%),
+        radial-gradient(circle at 100% 0%, rgba(216,184,107,0.06), transparent 30%);
+      pointer-events: none;
+    }
+
+    .grid {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 30px;
+      height: 100%;
+      padding: 40px;
+    }
+
+    .grid.single {
+      grid-template-columns: 1fr;
+    }
+
+    .headline {
+      display: grid;
+      gap: 18px;
+      align-content: start;
+    }
+
+    .eyebrow {
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+      color: var(--accent-2);
+      font-weight: 700;
+    }
+
+    .wall-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: rgba(243,239,231,0.7);
+      margin-bottom: 8px;
+    }
+
+    .wall-tag::before {
+      content: "";
+      width: 18px;
+      height: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 12px rgba(199,47,57,0.22);
+    }
+
+    .parchment {
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.08), transparent 18%),
+        radial-gradient(circle at 50% 10%, rgba(216,184,107,0.16), transparent 34%),
+        rgba(20, 20, 24, 0.8);
+    }
+
+    h1, h2, h3, p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: 72px;
+      line-height: 0.95;
+      letter-spacing: 0;
+      text-transform: uppercase;
+      text-shadow: 0 0 34px rgba(199, 47, 57, 0.2);
+    }
+
+    h2 {
+      font-size: 32px;
+      line-height: 1.02;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    h3 {
+      font-size: 20px;
+      line-height: 1.15;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .lede {
+      font-size: 18px;
+      line-height: 1.55;
+      color: var(--muted);
+      max-width: 54ch;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.03);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
+    }
+
+    .chip strong {
+      color: var(--accent-2);
+      font-weight: 700;
+    }
+
+    .scene {
+      position: relative;
+      min-height: 100%;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.06);
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(199,47,57,0.16), transparent 38%),
+        linear-gradient(180deg, rgba(15,16,20,0.9), rgba(6,7,9,0.98));
+      box-shadow: inset 0 0 60px rgba(0,0,0,0.25);
+    }
+
+    .scene::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px),
+        linear-gradient(0deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.12;
+    }
+
+    .scene::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, transparent 0 55%, rgba(0,0,0,0.36) 100%);
+      pointer-events: none;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 6px;
+    }
+
+    .stat-card {
+      padding: 16px 18px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.08);
+    }
+
+    .stat-card .label {
+      font-size: 13px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .stat-card .value {
+      font-size: 30px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .stat-card .hint {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .ring {
+      width: 270px;
+      height: 270px;
+      border-radius: 50%;
+      background:
+        conic-gradient(var(--accent) var(--pct), rgba(255,255,255,0.08) 0);
+      position: relative;
+      margin: 24px auto 0;
+      box-shadow:
+        0 0 30px rgba(199,47,57,0.16),
+        inset 0 0 0 1px rgba(255,255,255,0.08);
+    }
+
+    .ring::before {
+      content: "";
+      position: absolute;
+      inset: 22px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 35% 28%, rgba(255,255,255,0.22), transparent 18%),
+        radial-gradient(circle at center, rgba(11, 12, 16, 0.95), rgba(7, 8, 11, 0.98));
+      box-shadow: inset 0 0 24px rgba(0,0,0,0.45);
+    }
+
+    .ring .center {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      z-index: 1;
+    }
+
+    .ring .center strong {
+      display: block;
+      font-size: 42px;
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .ring .center span {
+      display: block;
+      margin-top: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .split-bars {
+      display: grid;
+      gap: 18px;
+      margin-top: 22px;
+    }
+
+    .split-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 86px;
+      align-items: center;
+      gap: 14px;
+      font-size: 14px;
+    }
+
+    .split-track {
+      position: relative;
+      height: 16px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .split-fill {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: inherit;
+      background: linear-gradient(90deg, rgba(199,47,57,0.95), rgba(216,184,107,0.9));
+      width: var(--w);
+      transform-origin: left center;
+      box-shadow: 0 0 18px rgba(199,47,57,0.18);
+    }
+
+    .risk-table {
+      display: grid;
+      gap: 14px;
+      margin-top: 20px;
+    }
+
+    .risk-item {
+      display: grid;
+      grid-template-columns: 110px 1.1fr 0.95fr;
+      gap: 14px;
+      align-items: center;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .risk-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 88px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .risk-high { background: rgba(199,47,57,0.18); color: #ff9ca4; border: 1px solid rgba(199,47,57,0.4); }
+    .risk-mid { background: rgba(216,184,107,0.16); color: #f4dfb0; border: 1px solid rgba(216,184,107,0.35); }
+    .risk-low { background: rgba(63,180,162,0.15); color: #aee8df; border: 1px solid rgba(63,180,162,0.35); }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto 1fr;
+      align-items: stretch;
+      gap: 16px;
+      margin-top: 24px;
+    }
+
+    .lane {
+      padding: 18px 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      min-height: 220px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .lane::before {
+      content: "";
+      position: absolute;
+      inset: auto -10% -35% -10%;
+      height: 60%;
+      background: radial-gradient(circle at 50% 20%, rgba(255,255,255,0.08), transparent 40%);
+      opacity: 0.5;
+      animation: drift 8s ease-in-out infinite alternate;
+    }
+
+    .lane .tag {
+      display: inline-flex;
+      margin-bottom: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.25);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 13px;
+      text-transform: uppercase;
+      color: var(--accent-2);
+    }
+
+    .flow {
+      display: grid;
+      place-items: center;
+      color: var(--accent-2);
+      font-weight: 800;
+      font-size: 24px;
+    }
+
+    .flow::before {
+      content: "→";
+      display: block;
+      animation: arrow 1.3s ease-in-out infinite;
+    }
+
+    .feature-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .feature-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+      padding: 12px 14px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 14px;
+    }
+
+    .feature-item strong {
+      color: var(--accent-2);
+      font-weight: 700;
+    }
+
+    .metric-board {
+      display: grid;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .metric-head,
+    .metric-row {
+      display: grid;
+      grid-template-columns: 1.1fr 0.66fr 0.66fr 0.66fr 0.66fr 0.54fr 0.54fr 0.72fr 0.72fr;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .metric-head {
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 0 6px;
+    }
+
+    .metric-row {
+      padding: 14px 12px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .model-name {
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-chip {
+      position: relative;
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .metric-chip span {
+      display: block;
+      height: 100%;
+      width: var(--w);
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent-3), var(--accent-2));
+      box-shadow: 0 0 12px rgba(63,180,162,0.18);
+    }
+
+    .leaderboard {
+      display: grid;
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .leader-card {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 14px;
+      align-items: stretch;
+      padding: 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .leader-card .rank {
+      padding: 16px;
+      border-radius: 8px;
+      display: grid;
+      align-content: center;
+      gap: 8px;
+      background: rgba(0,0,0,0.2);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .leader-card .rank .n {
+      font-size: 42px;
+      line-height: 1;
+      font-weight: 900;
+      color: var(--accent-2);
+    }
+
+    .leader-card .rank .t {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .leader-card .bars {
+      display: grid;
+      gap: 12px;
+      align-content: center;
+    }
+
+    .smallbar {
+      display: grid;
+      gap: 6px;
+    }
+
+    .smallbar .lab {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .smallbar .track {
+      height: 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.06);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .smallbar .track > span {
+      display: block;
+      height: 100%;
+      width: var(--w);
+      border-radius: inherit;
+      background: linear-gradient(90deg, rgba(199,47,57,0.92), rgba(216,184,107,0.88));
+    }
+
+    .file-list {
+      display: grid;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .file-card {
+      display: grid;
+      grid-template-columns: 80px 1fr auto;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .file-mark {
+      width: 64px;
+      height: 64px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, rgba(199,47,57,0.24), rgba(0,0,0,0.18));
+      border: 1px solid rgba(199,47,57,0.28);
+      font-weight: 900;
+      color: #ffd5d8;
+      box-shadow: 0 0 18px rgba(199,47,57,0.12);
+    }
+
+    .file-card .path {
+      font-size: 14px;
+      color: var(--muted);
+      word-break: break-all;
+      line-height: 1.45;
+    }
+
+    .file-card .kind {
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--accent-2);
+    }
+
+    .notes {
+      display: grid;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .note {
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    .note::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      margin-top: 6px;
+      border-radius: 50%;
+      background: var(--accent-2);
+      box-shadow: 0 0 18px rgba(216,184,107,0.22);
+      flex: 0 0 auto;
+    }
+
+    .note strong {
+      color: var(--text);
+      font-weight: 800;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .note span {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .roadmap {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin-top: 22px;
+    }
+
+    .road {
+      min-height: 170px;
+      padding: 16px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .road::after {
+      content: "";
+      position: absolute;
+      inset: auto -12% -28% -12%;
+      height: 58%;
+      background: radial-gradient(circle at center, rgba(199,47,57,0.12), transparent 60%);
+      transform: skewY(-10deg);
+    }
+
+    .road .step {
+      font-size: 12px;
+      text-transform: uppercase;
+      color: var(--accent-2);
+      margin-bottom: 10px;
+    }
+
+    .road h3 {
+      margin-bottom: 8px;
+      font-size: 18px;
+    }
+
+    .road p {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .hud {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 24px 26px 22px;
+    }
+
+    .hud-top,
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: rgba(243, 239, 231, 0.78);
+      letter-spacing: 0;
+    }
+
+    .hud-top strong {
+      color: var(--accent-2);
+    }
+
+    .hud-bottom .hint {
+      color: rgba(243,239,231,0.62);
+      text-transform: none;
+      font-size: 13px;
+    }
+
+    .progress {
+      position: relative;
+      width: 320px;
+      height: 8px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .progress > span {
+      display: block;
+      height: 100%;
+      width: var(--progress);
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      box-shadow: 0 0 16px rgba(199,47,57,0.22);
+    }
+
+    .nav-rail {
+      position: absolute;
+      right: 22px;
+      top: 50%;
+      transform: translateY(-50%);
+      display: grid;
+      gap: 12px;
+      z-index: 7;
+      pointer-events: auto;
+    }
+
+    .nav-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08);
+      box-shadow: 0 0 0 0 rgba(199,47,57,0.0);
+      cursor: pointer;
+      position: relative;
+      padding: 0;
+      transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
+    }
+
+    .nav-dot::after {
+      content: attr(data-label);
+      position: absolute;
+      right: 22px;
+      top: 50%;
+      transform: translateY(-50%);
+      white-space: nowrap;
+      font-size: 12px;
+      color: rgba(243,239,231,0.72);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .nav-dot:hover {
+      transform: scale(1.18);
+      background: rgba(199,47,57,0.52);
+      box-shadow: 0 0 18px rgba(199,47,57,0.26);
+    }
+
+    .nav-dot:hover::after {
+      opacity: 1;
+      transform: translateY(-50%) translateX(-2px);
+    }
+
+    .nav-dot.active {
+      background: var(--accent-2);
+      box-shadow: 0 0 18px rgba(216,184,107,0.32);
+      transform: scale(1.22);
+    }
+
+    .count {
+      color: var(--accent-2);
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pulse {
+      animation: pulse 2.8s ease-in-out infinite;
+    }
+
+    .bars-ghost {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.12;
+      background:
+        linear-gradient(90deg, transparent 0 16%, rgba(199,47,57,0.26) 16% 18%, transparent 18% 100%),
+        linear-gradient(90deg, transparent 0 46%, rgba(216,184,107,0.16) 46% 47.4%, transparent 47.4% 100%),
+        linear-gradient(90deg, transparent 0 79%, rgba(63,180,162,0.12) 79% 80.4%, transparent 80.4% 100%);
+      mix-blend-mode: screen;
+      animation: drift 9s linear infinite alternate;
+    }
+
+    .ghost {
+      position: absolute;
+      width: 340px;
+      height: 340px;
+      left: 1180px;
+      top: 300px;
+      border-radius: 44% 56% 47% 53% / 44% 39% 61% 56%;
+      background:
+        radial-gradient(circle at 34% 31%, rgba(255,255,255,0.18), transparent 12%),
+        radial-gradient(circle at 50% 40%, rgba(255,255,255,0.08), transparent 28%),
+        linear-gradient(180deg, rgba(199,47,57,0.16), rgba(0,0,0,0.08));
+      filter: blur(0.6px);
+      opacity: 0.35;
+      animation: float 8s ease-in-out infinite;
+      transform: rotate(18deg);
+    }
+
+    .ghost.small {
+      width: 240px;
+      height: 240px;
+      left: 1050px;
+      top: 80px;
+      opacity: 0.26;
+      animation-duration: 11s;
+    }
+
+    .ambush {
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 190px;
+      background:
+        linear-gradient(180deg, transparent, rgba(0,0,0,0.52)),
+        repeating-linear-gradient(90deg, rgba(255,255,255,0.02) 0 22px, transparent 22px 55px);
+      opacity: 0.56;
+      pointer-events: none;
+      mask-image: linear-gradient(180deg, transparent 0, black 18%, black 100%);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 24px rgba(199,47,57,0.34)); }
+      50% { transform: scale(1.03); filter: drop-shadow(0 0 36px rgba(199,47,57,0.52)); }
+    }
+
+    @keyframes scan {
+      from { transform: translateY(-18px); }
+      to { transform: translateY(18px); }
+    }
+
+    @keyframes grain {
+      0% { transform: translate3d(0,0,0); }
+      50% { transform: translate3d(-1px, 1px, 0); }
+      100% { transform: translate3d(1px, -1px, 0); }
+    }
+
+    @keyframes flare {
+      0%, 100% { opacity: 0.58; transform: rotate(-16deg) translateY(0); }
+      50% { opacity: 0.9; transform: rotate(-16deg) translateY(8px); }
+    }
+
+    @keyframes drift {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(36px); }
+    }
+
+    @keyframes arrow {
+      0%, 100% { transform: translateX(0); }
+      50% { transform: translateX(10px); }
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0) rotate(18deg); }
+      50% { transform: translateY(-18px) rotate(22deg); }
+    }
+
+    .debris-piece {
+      position: absolute;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.8);
+      box-shadow: 0 0 12px rgba(255,255,255,0.1);
+      opacity: 0.18;
+      transform: translate3d(0,0,0);
+      will-change: transform, opacity;
+    }
+
+    .debris-piece.slash {
+      border-radius: 2px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.12), rgba(199,47,57,0.82), rgba(255,255,255,0.12));
+      opacity: 0.25;
+      filter: blur(0.1px);
+    }
+
+    .slide-no {
+      font-weight: 700;
+      color: rgba(243,239,231,0.75);
+    }
+
+    @media (max-width: 1700px), (max-height: 940px) {
+      #stage { border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage">
+      <div id="glow"></div>
+      <div id="walls">
+        <div class="wall-ring outer"></div>
+        <div class="wall-ring mid"></div>
+        <div class="wall-ring inner"></div>
+        <div class="wall left"></div>
+        <div class="wall right"></div>
+        <div class="tower left"></div>
+        <div class="tower right"></div>
+        <div class="moon"></div>
+        <div class="emblem"></div>
+        <div class="emblem-label">Survey Corps</div>
+        <div class="wall-title"><strong>Walls</strong> / Rose / Maria / Sina</div>
+      </div>
+      <div id="haze">
+        <div class="scan"></div>
+        <div class="grain"></div>
+        <div class="flare"></div>
+        <div class="ghost"></div>
+        <div class="ghost small"></div>
+      </div>
+      <div id="debris"></div>
+
+      <div class="hud">
+        <div class="hud-top">
+          <div>
+            <strong>DAY 3 / STROKE</strong>
+            <span style="margin-left:10px;">battle report deck</span>
+          </div>
+          <div class="slide-no"><span id="slideLabel">01</span> / 10</div>
+        </div>
+        <div></div>
+        <div class="hud-bottom">
+          <div class="hint">Use wheel, arrow keys, or dots. Click anywhere to advance.</div>
+          <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
+        </div>
+      </div>
+
+      <div class="nav-rail" id="navRail" aria-label="Slide navigation"></div>
+
+      <div id="slides">
+        <section class="slide active" data-accent="#c72f39" data-title="Cover">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Survey Corps / Data briefing</div>
+                <div class="eyebrow">BATTLE REPORT / DATA SCIENCE</div>
+                <h1>STROKE PREDICTION</h1>
+                <p class="lede">
+                  데이터 누수 없이 첫 모델 비교까지 마친 의료 분류 실험입니다.
+                  첫 전투는 작지만, 양성 클래스가 희귀한 만큼 판단은 더 냉정해야 했습니다.
+                </p>
+                <div class="chips">
+                  <div class="chip"><strong>5,110</strong> records</div>
+                  <div class="chip"><strong>12</strong> columns</div>
+                  <div class="chip"><strong>4.87%</strong> positive rate</div>
+                  <div class="chip"><strong>3</strong> models</div>
+                </div>
+                <div class="stat-grid" style="max-width: 560px; margin-top: 18px;">
+                  <div class="stat-card">
+                    <div class="label">Target</div>
+                    <div class="value"><span class="count" data-count="249">249</span></div>
+                    <div class="hint">stroke = 1 samples in the full dataset</div>
+                  </div>
+                  <div class="stat-card">
+                    <div class="label">Missing</div>
+                    <div class="value"><span class="count" data-count="201">201</span></div>
+                    <div class="hint">only bmi has null values</div>
+                  </div>
+                </div>
+              </div>
+              <div class="scene">
+                <div class="bars-ghost"></div>
+                <div class="ring" style="--pct: 4.87%;">
+                  <div class="center">
+                    <div>
+                      <strong>4.87%</strong>
+                      <span>positive class</span>
+                    </div>
+                  </div>
+                </div>
+                <div style="position:absolute; left:28px; right:28px; bottom:28px; display:grid; gap:10px;">
+                  <div class="feature-item">
+                    <span>Training split</span>
+                    <strong>8:2 stratified</strong>
+                  </div>
+                  <div class="feature-item">
+                    <span>Leakage rule</span>
+                    <strong>fit on train only</strong>
+                  </div>
+                  <div class="feature-item">
+                    <span>Best first model</span>
+                    <strong>LightGBM</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#d8b86b" data-title="Dataset">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Inside the walls / dataset scan</div>
+                <div class="eyebrow">FIELD SCOUTING</div>
+                <h2>데이터 개요</h2>
+                <p class="lede">
+                  이 데이터는 행 수가 크지는 않지만, 클래스 불균형이 분명하고
+                  수치형과 범주형이 섞여 있어 전처리 규칙을 분명히 세워야 합니다.
+                </p>
+                <div class="stat-grid">
+                  <div class="stat-card">
+                    <div class="label">Rows</div>
+                    <div class="value"><span class="count" data-count="5110">5,110</span></div>
+                    <div class="hint">sample count</div>
+                  </div>
+                  <div class="stat-card">
+                    <div class="label">Columns</div>
+                    <div class="value"><span class="count" data-count="12">12</span></div>
+                    <div class="hint">feature count</div>
+                  </div>
+                  <div class="stat-card">
+                    <div class="label">Numeric</div>
+                    <div class="value"><span class="count" data-count="7">7</span></div>
+                    <div class="hint">including target and id</div>
+                  </div>
+                  <div class="stat-card">
+                    <div class="label">Categorical</div>
+                    <div class="value"><span class="count" data-count="5">5</span></div>
+                    <div class="hint">one-hot candidates</div>
+                  </div>
+                </div>
+              </div>
+              <div class="scene">
+                <div class="feature-list" style="padding: 26px;">
+                  <div class="feature-item"><span>Target column</span><strong>stroke</strong></div>
+                  <div class="feature-item"><span>ID-like column</span><strong>id</strong></div>
+                  <div class="feature-item"><span>Missing values</span><strong>bmi only</strong></div>
+                  <div class="feature-item"><span>Positive rate</span><strong>4.87%</strong></div>
+                  <div class="feature-item"><span>Category fields</span><strong>gender, ever_married, work_type, Residence_type, smoking_status</strong></div>
+                  <div class="feature-item"><span>Numeric fields</span><strong>age, hypertension, heart_disease, avg_glucose_level, bmi</strong></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#3fb4a2" data-title="Split">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Formation line / stratified split</div>
+                <div class="eyebrow">FORMATION</div>
+                <h2>TARGET 분포와 8:2 분리</h2>
+                <p class="lede">
+                  train과 test는 stratify를 적용해 양성 비율을 거의 동일하게 유지했습니다.
+                  클래스 비율이 보존되어야 모델 비교가 공정해집니다.
+                </p>
+                <div class="split-bars">
+                  <div class="split-row">
+                    <span>train</span>
+                    <div class="split-track"><span class="split-fill" style="--w: 100%;"></span></div>
+                    <strong>4,088 / 199</strong>
+                  </div>
+                  <div class="split-row">
+                    <span>test</span>
+                    <div class="split-track"><span class="split-fill" style="--w: 25%; background: linear-gradient(90deg, rgba(63,180,162,0.95), rgba(216,184,107,0.9));"></span></div>
+                    <strong>1,022 / 50</strong>
+                  </div>
+                </div>
+                <div class="chips" style="margin-top: 18px;">
+                  <div class="chip"><strong>4.8679%</strong> train positive</div>
+                  <div class="chip"><strong>4.8924%</strong> test positive</div>
+                </div>
+              </div>
+              <div class="scene" style="display:grid; place-items:center;">
+                <div class="ring" style="--pct: 4.87%;">
+                  <div class="center">
+                    <div>
+                      <strong>0.0487</strong>
+                      <span>positive share</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#ff5f6d" data-title="Leakage">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Titan breach / leakage control</div>
+                <div class="eyebrow">LEAKAGE CONTROL</div>
+                <h2>누수 점검</h2>
+                <p class="lede">
+                  위험한 건 직접적인 타깃 누수와, train/test를 나누기 전에 전체 데이터를 보고
+                  전처리 기준을 정하는 실수입니다. 이 둘은 평가 점수를 조용히 부풀립니다.
+                </p>
+                <div class="risk-table">
+                  <div class="risk-item">
+                    <span class="risk-pill risk-high">High</span>
+                    <div>
+                      <strong>stroke를 입력에 넣는 경우</strong>
+                      <div style="margin-top:6px; color: var(--muted); font-size: 14px;">타깃 자체라서 입력에 있으면 안 됩니다.</div>
+                    </div>
+                    <div style="color: var(--accent-2); font-size: 14px;">never use</div>
+                  </div>
+                  <div class="risk-item">
+                    <span class="risk-pill risk-high">High</span>
+                    <div>
+                      <strong>id를 입력으로 쓰는 경우</strong>
+                      <div style="margin-top:6px; color: var(--muted); font-size: 14px;">식별자 성격이라 일반화 신호가 아닙니다.</div>
+                    </div>
+                    <div style="color: var(--accent-2); font-size: 14px;">drop it</div>
+                  </div>
+                  <div class="risk-item">
+                    <span class="risk-pill risk-mid">Middle</span>
+                    <div>
+                      <strong>결측치 대체값을 전체 데이터로 계산</strong>
+                      <div style="margin-top:6px; color: var(--muted); font-size: 14px;">test 분포가 train에 섞입니다.</div>
+                    </div>
+                    <div style="color: var(--accent-2); font-size: 14px;">train only</div>
+                  </div>
+                </div>
+              </div>
+              <div class="scene">
+                <div style="position:absolute; inset:0; display:grid; place-items:center;">
+                  <div style="width: 76%; display:grid; gap: 14px;">
+                    <div class="feature-item"><span>Safe flow</span><strong>split first, transform later</strong></div>
+                    <div class="feature-item"><span>Imputation</span><strong>fit on train, apply to test</strong></div>
+                    <div class="feature-item"><span>Encoding</span><strong>categories learned from train only</strong></div>
+                    <div class="feature-item"><span>Scaling</span><strong>mean and std from train only</strong></div>
+                  </div>
+                </div>
+                <div class="ambush"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#d8b86b" data-title="Preprocess">
+          <div class="frame">
+            <div class="grid single">
+              <div class="headline">
+                <div class="wall-tag">Training camp / preprocessing</div>
+                <div class="eyebrow">TRAIN-GUIDED TRANSFORM</div>
+                <h2>전처리 설계</h2>
+                <p class="lede">
+                  binary 변수는 그대로 두고, 연속형 변수는 표준정규화, 범주형은 one-hot 인코딩으로 처리했습니다.
+                  관측치를 바꾸는 기준값은 모두 train에서만 학습했습니다.
+                </p>
+              </div>
+              <div class="pipeline">
+                <div class="lane">
+                  <div class="tag">binary lane</div>
+                  <h3>hypertension / heart_disease</h3>
+                  <div class="feature-list">
+                    <div class="feature-item"><span>Type</span><strong>0/1 retained</strong></div>
+                    <div class="feature-item"><span>Imputer</span><strong>most frequent</strong></div>
+                    <div class="feature-item"><span>Why</span><strong>already binary</strong></div>
+                  </div>
+                </div>
+                <div class="flow"></div>
+                <div class="lane">
+                  <div class="tag">continuous lane</div>
+                  <h3>age / avg_glucose_level / bmi</h3>
+                  <div class="feature-list">
+                    <div class="feature-item"><span>Imputer</span><strong>median</strong></div>
+                    <div class="feature-item"><span>Scaler</span><strong>standardization</strong></div>
+                    <div class="feature-item"><span>Reason</span><strong>different ranges</strong></div>
+                  </div>
+                </div>
+                <div class="flow"></div>
+                <div class="lane">
+                  <div class="tag">categorical lane</div>
+                  <h3>gender / ever_married / work_type / Residence_type / smoking_status</h3>
+                  <div class="feature-list">
+                    <div class="feature-item"><span>Encoding</span><strong>one-hot</strong></div>
+                    <div class="feature-item"><span>Handling</span><strong>unknown ignored</strong></div>
+                    <div class="feature-item"><span>Fit scope</span><strong>train only</strong></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#3fb4a2" data-title="Models">
+          <div class="frame">
+            <div class="grid single">
+              <div class="headline">
+                <div class="wall-tag">Titans encountered / model trial</div>
+                <div class="eyebrow">MODEL WAR ROOM</div>
+                <h2>첫 모델 비교</h2>
+                <p class="lede">
+                  같은 전처리 조건 아래 Decision Tree, Random Forest, LightGBM을 비교했습니다.
+                  accuracy는 모두 비슷해 보이지만, AUROC와 AUPRC가 차이를 드러냅니다.
+                </p>
+              </div>
+              <div class="metric-board">
+                <div class="metric-head">
+                  <div>Model</div><div class="num">Time</div><div class="num">Acc</div><div class="num">Sens</div><div class="num">Spec</div><div class="num">Prec</div><div class="num">F1</div><div class="num">AUROC</div><div class="num">AUPRC</div>
+                </div>
+                <div class="metric-row">
+                  <div class="model-name">Decision Tree</div>
+                  <div class="num">0.015s</div>
+                  <div class="num">0.918</div>
+                  <div class="num">0.220</div>
+                  <div class="num">0.954</div>
+                  <div class="num">0.196</div>
+                  <div class="num">0.208</div>
+                  <div class="metric-chip"><span style="--w: 58.7%;"></span></div>
+                  <div class="metric-chip"><span style="--w: 8.1%;"></span></div>
+                </div>
+                <div class="metric-row">
+                  <div class="model-name">Random Forest</div>
+                  <div class="num">0.284s</div>
+                  <div class="num">0.947</div>
+                  <div class="num">0.020</div>
+                  <div class="num">0.995</div>
+                  <div class="num">0.167</div>
+                  <div class="num">0.036</div>
+                  <div class="metric-chip"><span style="--w: 78.6%;"></span></div>
+                  <div class="metric-chip"><span style="--w: 14.4%;"></span></div>
+                </div>
+                <div class="metric-row">
+                  <div class="model-name">LightGBM</div>
+                  <div class="num">0.343s</div>
+                  <div class="num">0.948</div>
+                  <div class="num">0.060</div>
+                  <div class="num">0.994</div>
+                  <div class="num">0.333</div>
+                  <div class="num">0.102</div>
+                  <div class="metric-chip"><span style="--w: 82.3%;"></span></div>
+                  <div class="metric-chip"><span style="--w: 19.2%;"></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#c72f39" data-title="Tradeoffs">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Regiment review / trade-offs</div>
+                <div class="eyebrow">TRADE-OFF ANALYSIS</div>
+                <h2>정확도보다 중요한 것</h2>
+                <p class="lede">
+                  불균형 데이터에서는 accuracy가 쉽게 좋아 보입니다.
+                  실제로는 양성을 얼마나 놓치지 않는지, 그리고 양성을 얼마나 믿을 수 있게 고르는지가 더 중요합니다.
+                </p>
+                <div class="notes">
+                  <div class="note">
+                    <div>
+                      <strong>LightGBM</strong>
+                      <span>AUROC 0.823, AUPRC 0.192로 가장 균형이 좋았습니다.</span>
+                    </div>
+                  </div>
+                  <div class="note">
+                    <div>
+                      <strong>Decision Tree</strong>
+                      <span>민감도는 조금 높지만 전체 분리력은 낮았습니다.</span>
+                    </div>
+                  </div>
+                  <div class="note">
+                    <div>
+                      <strong>Random Forest</strong>
+                      <span>특이도는 높지만 양성 탐지가 보수적이었습니다.</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="scene">
+                <div class="leaderboard">
+                  <div class="leader-card">
+                    <div class="rank">
+                      <div class="n">1</div>
+                      <div class="t">best fit</div>
+                    </div>
+                    <div class="bars">
+                      <div class="smallbar">
+                        <div class="lab"><span>AUROC</span><span>0.823</span></div>
+                        <div class="track"><span style="--w: 82.3%;"></span></div>
+                      </div>
+                      <div class="smallbar">
+                        <div class="lab"><span>AUPRC</span><span>0.192</span></div>
+                        <div class="track"><span style="--w: 19.2%;"></span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="leader-card">
+                    <div class="rank">
+                      <div class="n">2</div>
+                      <div class="t">fast baseline</div>
+                    </div>
+                    <div class="bars">
+                      <div class="smallbar">
+                        <div class="lab"><span>AUROC</span><span>0.786</span></div>
+                        <div class="track"><span style="--w: 78.6%;"></span></div>
+                      </div>
+                      <div class="smallbar">
+                        <div class="lab"><span>AUPRC</span><span>0.144</span></div>
+                        <div class="track"><span style="--w: 14.4%;"></span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#d8b86b" data-title="Artifacts">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">Archive vault / saved files</div>
+                <div class="eyebrow">ARTIFACTS</div>
+                <h2>저장된 결과물</h2>
+                <p class="lede">
+                  확률 예측값까지 파일로 남겨두었기 때문에, 이후 임계값 조정이나 calibration, error analysis로 이어가기 쉽습니다.
+                </p>
+                <div class="file-list">
+                  <div class="file-card">
+                    <div class="file-mark">M</div>
+                    <div>
+                      <div class="kind">metrics</div>
+                      <div class="path">outputs/stroke_model_compare/model_metrics.csv</div>
+                    </div>
+                    <strong>summary</strong>
+                  </div>
+                  <div class="file-card">
+                    <div class="file-mark">P</div>
+                    <div>
+                      <div class="kind">probabilities</div>
+                      <div class="path">outputs/stroke_model_compare/test_y_prob.csv</div>
+                    </div>
+                    <strong>all models</strong>
+                  </div>
+                  <div class="file-card">
+                    <div class="file-mark">S</div>
+                    <div>
+                      <div class="kind">split</div>
+                      <div class="path">outputs/stroke_model_compare/split_summary.csv</div>
+                    </div>
+                    <strong>train/test</strong>
+                  </div>
+                </div>
+              </div>
+              <div class="scene">
+                <div style="padding: 28px; display:grid; gap: 16px;">
+                  <div class="feature-item"><span>Decision Tree probs</span><strong>decision_tree_y_prob.csv</strong></div>
+                  <div class="feature-item"><span>Random Forest probs</span><strong>random_forest_y_prob.csv</strong></div>
+                  <div class="feature-item"><span>LightGBM probs</span><strong>lightgbm_y_prob.csv</strong></div>
+                  <div class="feature-item"><span>Combined file</span><strong>test_y_prob.csv</strong></div>
+                </div>
+                <div class="ambush"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#3fb4a2" data-title="Takeaways">
+          <div class="frame">
+            <div class="grid">
+              <div class="headline">
+                <div class="wall-tag">After the battle / key takeaways</div>
+                <div class="eyebrow">KEY TAKEAWAYS</div>
+                <h2>이번 전투에서 읽은 것</h2>
+                <p class="lede">
+                  데이터는 작지만 구조가 분명했고, 누수를 막는 규칙이 모델 성능만큼 중요했습니다.
+                  이번 단계에서 가장 신뢰할 만한 후보는 LightGBM입니다.
+                </p>
+                <div class="notes">
+                  <div class="note"><div><strong>1</strong><span>클래스 불균형 때문에 accuracy만 보면 오판하기 쉽습니다.</span></div></div>
+                  <div class="note"><div><strong>2</strong><span>전처리 기준은 train에서만 배워야 test가 공정해집니다.</span></div></div>
+                  <div class="note"><div><strong>3</strong><span>첫 비교에서는 LightGBM이 AUROC/AUPRC 모두 가장 좋았습니다.</span></div></div>
+                </div>
+              </div>
+              <div class="scene" style="display:grid; place-items:center;">
+                <div class="ring" style="--pct: 82.3%;">
+                  <div class="center">
+                    <div>
+                      <strong>0.823</strong>
+                      <span>best AUROC</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="slide" data-accent="#c72f39" data-title="Roadmap">
+          <div class="frame">
+            <div class="grid single">
+              <div class="headline">
+                <div class="wall-tag">Next sortie / roadmap</div>
+                <div class="eyebrow">NEXT DEPLOYMENT</div>
+                <h2>다음 실험</h2>
+                <p class="lede">
+                  첫 비교가 끝났으니, 이제는 성능을 더 잘 끌어내는 쪽으로 갑니다.
+                  임계값 조정과 불균형 대응은 다음 전투의 핵심입니다.
+                </p>
+              </div>
+              <div class="roadmap">
+                <div class="road">
+                  <div class="step">01</div>
+                  <h3>Threshold tuning</h3>
+                  <p>양성 탐지에 맞게 분류 기준을 조정합니다.</p>
+                </div>
+                <div class="road">
+                  <div class="step">02</div>
+                  <h3>Class weights</h3>
+                  <p>희귀 양성 클래스의 영향력을 더 살립니다.</p>
+                </div>
+                <div class="road">
+                  <div class="step">03</div>
+                  <h3>Calibration</h3>
+                  <p>예측 확률이 실제 확률처럼 읽히는지 점검합니다.</p>
+                </div>
+                <div class="road">
+                  <div class="step">04</div>
+                  <h3>Feature importance</h3>
+                  <p>어떤 변수가 판단에 가장 기여했는지 확인합니다.</p>
+                </div>
+                <div class="road">
+                  <div class="step">05</div>
+                  <h3>Cross-validation</h3>
+                  <p>분할 하나에 의존하지 않는 더 안정적인 비교를 만듭니다.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const slides = [...document.querySelectorAll('.slide')];
+    const navRail = document.getElementById('navRail');
+    const slideLabel = document.getElementById('slideLabel');
+    const progressBar = document.getElementById('progressBar');
+    const debrisHost = document.getElementById('debris');
+    const counts = [...document.querySelectorAll('[data-count]')];
+    let active = 0;
+    let ticking = false;
+    let rafId = 0;
+    let mouseX = 0;
+    let mouseY = 0;
+
+    function clamp(n, min, max) {
+      return Math.max(min, Math.min(max, n));
+    }
+
+    function formatCount(value) {
+      if (Number.isInteger(value)) return value.toLocaleString('en-US');
+      return value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+    }
+
+    function animateCount(el, target) {
+      const start = performance.now();
+      const from = 0;
+      const duration = 900;
+      function frame(now) {
+        const t = clamp((now - start) / duration, 0, 1);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const value = from + (target - from) * eased;
+        el.textContent = target >= 100 ? Math.round(value).toLocaleString('en-US') : value.toFixed(3);
+        if (t < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function resetCounts() {
+      counts.forEach(el => {
+        const target = Number(el.dataset.count);
+        el.textContent = target >= 100 ? '0' : '0.000';
+        animateCount(el, target);
+      });
+    }
+
+    function updateSlides(nextIndex, dir = 1) {
+      active = (nextIndex + slides.length) % slides.length;
+      document.documentElement.style.setProperty('--slide-index', active);
+      slides.forEach((slide, index) => {
+        slide.classList.remove('active', 'prev', 'next');
+        if (index === active) slide.classList.add('active');
+        else if (index < active) slide.classList.add('prev');
+        else slide.classList.add('next');
+      });
+
+      const current = slides[active];
+      const accent = current.dataset.accent || '#c72f39';
+      document.documentElement.style.setProperty('--accent', accent);
+      document.documentElement.style.setProperty('--progress', `${((active + 1) / slides.length) * 100}%`);
+      slideLabel.textContent = String(active + 1).padStart(2, '0');
+
+      [...navRail.children].forEach((dot, index) => {
+        dot.classList.toggle('active', index === active);
+      });
+
+      resetCounts();
+    }
+
+    function buildNav() {
+      navRail.innerHTML = '';
+      slides.forEach((slide, index) => {
+        const btn = document.createElement('button');
+        btn.className = 'nav-dot' + (index === 0 ? ' active' : '');
+        btn.dataset.label = slide.dataset.title || `Slide ${index + 1}`;
+        btn.title = slide.dataset.title || `Slide ${index + 1}`;
+        btn.setAttribute('aria-label', btn.dataset.label);
+        btn.addEventListener('click', (event) => {
+          event.stopPropagation();
+          updateSlides(index, index > active ? 1 : -1);
+        });
+        navRail.appendChild(btn);
+      });
+    }
+
+    function fitStage() {
+      const scale = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+      stage.style.setProperty('--scale', scale.toFixed(4));
+    }
+
+    function spawnDebris() {
+      const total = 52;
+      debrisHost.innerHTML = '';
+      for (let i = 0; i < total; i++) {
+        const piece = document.createElement('div');
+        const slash = Math.random() > 0.63;
+        piece.className = 'debris-piece' + (slash ? ' slash' : '');
+        const size = slash ? (20 + Math.random() * 80) : (2 + Math.random() * 5);
+        const height = slash ? (1.5 + Math.random() * 4) : size;
+        piece.style.width = `${size}px`;
+        piece.style.height = `${height}px`;
+        piece.style.left = `${Math.random() * 1600}px`;
+        piece.style.top = `${Math.random() * 900}px`;
+        piece.style.opacity = (0.08 + Math.random() * 0.28).toFixed(2);
+        piece.dataset.vx = (0.08 + Math.random() * 0.8) * (Math.random() > 0.5 ? 1 : -1);
+        piece.dataset.vy = (0.02 + Math.random() * 0.28) * (Math.random() > 0.5 ? 1 : -1);
+        piece.dataset.rot = (Math.random() * 360).toFixed(2);
+        piece.dataset.spin = ((Math.random() - 0.5) * 0.5).toFixed(3);
+        debrisHost.appendChild(piece);
+      }
+    }
+
+    function animateDebris() {
+      const items = [...debrisHost.children];
+      let last = performance.now();
+      function tick(now) {
+        const dt = Math.min(32, now - last);
+        last = now;
+        items.forEach(el => {
+          const vx = Number(el.dataset.vx);
+          const vy = Number(el.dataset.vy);
+          let x = (parseFloat(el.style.left) || 0) + vx * dt * 0.18;
+          let y = (parseFloat(el.style.top) || 0) + vy * dt * 0.18;
+          let rot = Number(el.dataset.rot || 0) + Number(el.dataset.spin || 0) * dt;
+          if (x < -50) x = 1650;
+          if (x > 1650) x = -50;
+          if (y < -50) y = 950;
+          if (y > 950) y = -50;
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          el.style.transform = `rotate(${rot}deg) translate3d(${Math.sin(now / 1000 + x) * 2}px, ${Math.cos(now / 1200 + y) * 2}px, 0)`;
+          el.dataset.rot = rot;
+        });
+        rafId = requestAnimationFrame(tick);
+      }
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function onPointerMove(event) {
+      const rect = stage.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      mouseX = (x - 0.5) * 80;
+      mouseY = (y - 0.5) * 60;
+      document.documentElement.style.setProperty('--mx', `${mouseX}px`);
+      document.documentElement.style.setProperty('--my', `${mouseY}px`);
+    }
+
+    function next() {
+      updateSlides(active + 1, 1);
+    }
+
+    function prev() {
+      updateSlides(active - 1, -1);
+    }
+
+    function handleWheel(event) {
+      if (ticking) return;
+      ticking = true;
+      if (event.deltaY > 0 || event.deltaX > 0) next();
+      else prev();
+      setTimeout(() => { ticking = false; }, 240);
+    }
+
+    function handleKey(event) {
+      if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+        event.preventDefault();
+        next();
+      }
+      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+        event.preventDefault();
+        prev();
+      }
+      if (event.key === 'Home') {
+        event.preventDefault();
+        updateSlides(0);
+      }
+      if (event.key === 'End') {
+        event.preventDefault();
+        updateSlides(slides.length - 1);
+      }
+    }
+
+    let dragStart = null;
+    function isInteractiveTarget(event) {
+      return Boolean(event.target.closest('.nav-rail, button, a, input, textarea, select, [role="button"]'));
+    }
+
+    stage.addEventListener('pointerdown', (event) => {
+      if (isInteractiveTarget(event)) return;
+      dragStart = { x: event.clientX, y: event.clientY, t: performance.now() };
+    });
+    stage.addEventListener('pointerup', (event) => {
+      if (!dragStart) return;
+      if (isInteractiveTarget(event)) {
+        dragStart = null;
+        return;
+      }
+      const dx = event.clientX - dragStart.x;
+      const dy = event.clientY - dragStart.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 40) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          dx > 0 ? prev() : next();
+        }
+      } else if (event.clientX > window.innerWidth / 2) {
+        next();
+      } else {
+        prev();
+      }
+      dragStart = null;
+    });
+    stage.addEventListener('pointermove', onPointerMove);
+    stage.addEventListener('wheel', handleWheel, { passive: true });
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', fitStage);
+
+    buildNav();
+    fitStage();
+    spawnDebris();
+    animateDebris();
+    updateSlides(0);
+
+    // A tiny cinematic beat: start slightly dark and then settle into the active slide.
+    setTimeout(() => {
+      document.documentElement.style.setProperty('--accent', slides[0].dataset.accent || '#c72f39');
+    }, 60);
+  </script>
+</body>
+</html>
